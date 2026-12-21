@@ -20,8 +20,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 120
+    # Intel runner: the arm64 pool (macos-26) kept timing out for lack of capacity.
+    # It still cross-compiles the arm64 app that iPhones need.
+    runs-on: macos-26-intel
+    timeout-minutes: 240
     defaults:
       run:
         shell: bash
