@@ -20,15 +20,16 @@ concurrency:
 
 jobs:
   build:
-    # Intel runner: the arm64 pool (macos-26) kept timing out for lack of capacity.
-    # It still cross-compiles the arm64 app that iPhones need.
-    runs-on: macos-26-intel
+    # iPhone Duo support (expo-hinge, expo-status-bar) is only compiled in with the
+    # iOS 27.1 SDK or later. Older Xcodes build fine but silently leave it out.
+    runs-on: xcode-27
     timeout-minutes: 240
     defaults:
       run:
         shell: bash
         working-directory: applications/mobile
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       APP_VARIANT: production
       EXPO_IMAGE_UTILS_NO_SHARP: "1"
       EXPO_NO_TELEMETRY: "1"
@@ -94,13 +95,18 @@ jobs:
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")
           bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           minimum=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$app/Info.plist")
+          sdk=$(/usr/libexec/PlistBuddy -c 'Print DTSDKName' "$app/Info.plist")
+          hinge=$(nm -u "$app/Storyteller" | grep -c UIHingeInteraction || true)
+          if [ "$hinge" -eq 0 ]; then
+            echo "::warning::iPhone Duo hinge support was not found in the app (built with $sdk)"
+          fi
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           ditto "$app" "$RUNNER_TEMP/ipa/Payload/Storyteller.app"
           ipa="$RUNNER_TEMP/Storyteller-$version-unsigned.ipa"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$ipa" Payload)
           unzip -tq "$ipa"
           echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
-          echo "::notice::$bundle $version, iOS $minimum+, $(du -h "$ipa" | cut -f1), sha256 $(shasum -a 256 "$ipa" | cut -d' ' -f1)"
+          echo "::notice::$bundle $version, iOS $minimum+, $sdk, hinge symbols: $hinge, $(du -h "$ipa" | cut -f1), sha256 $(shasum -a 256 "$ipa" | cut -d' ' -f1)"
 
       - uses: actions/upload-artifact@v7
         with:
