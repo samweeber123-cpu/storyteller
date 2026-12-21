@@ -1,0 +1,79 @@
+# Restarts "Unsigned iOS IPA" when GitHub cancels it because no Mac was free.
+# Builds that actually ran and failed, or that someone canceled, are left alone.
+name: Retry iOS build
+
+on:
+  push:
+    branches: [ios-unsigned-build]
+    paths:
+      - applications/mobile/**
+      - .github/workflows/ios-unsigned.yml
+      - .github/workflows/retry-ios-build.yml
+
+permissions:
+  actions: write
+
+concurrency:
+  group: retry-ios-build
+  cancel-in-progress: true
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Watch the build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -uo pipefail
+          runs="repos/$REPO/actions/runs"
+          # Give a build started by the same push time to appear
+          sleep 60
+
+          # Prints: id, attempt, status, conclusion
+          latest_run() {
+            gh api "$runs?branch=$BRANCH&per_page=30" --jq '
+              [.workflow_runs[] | select(.path | startswith(".github/workflows/ios-unsigned.yml"))][0]
+              | "\(.id) \(.run_attempt) \(.status) \(.conclusion)"'
+          }
+
+          while true; do
+            if ! read -r id attempt status conclusion < <(latest_run); then
+              echo "Could not read the build's status, trying again"
+              sleep 60
+              continue
+            fi
+
+            if [ "$status" != completed ]; then
+              sleep 60
+              continue
+            fi
+
+            if [ "$conclusion" != failure ]; then
+              echo "::notice::Build $id finished on attempt $attempt: $conclusion"
+              exit 0
+            fi
+
+            # A job that never got a machine has no steps
+            if ! steps=$(gh api "$runs/$id/attempts/$attempt/jobs" --jq '[.jobs[].steps | length] | add // 0'); then
+              sleep 60
+              continue
+            fi
+            if [ "$steps" -gt 0 ]; then
+              echo "::warning::Build $id ran and failed on attempt $attempt, so it was not restarted"
+              exit 0
+            fi
+
+            echo "No Mac was free for attempt $attempt. Restarting in 20 minutes."
+            sleep 1200
+
+            # Skip the restart if someone else started a build in the meantime
+            if [ "$(latest_run)" = "$id $attempt $status $conclusion" ]; then
+              gh api -X POST "$runs/$id/rerun" > /dev/null && echo "Restarted build $id"
+            fi
+            sleep 60
+          done
