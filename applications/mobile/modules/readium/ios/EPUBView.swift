@@ -1416,9 +1416,11 @@ extension EPUBView: EPUBNavigatorDelegate {
         if traitCollection.userInterfaceIdiom == .phone {
             scriptSource += """
 
-                const wideReadingColumns = document.createElement("style");
-                wideReadingColumns.textContent = "@media screen and (min-width: 35em){html:root{--RS__colWidth:20em;--RS__colCount:2;}}";
-                document.head.appendChild(wideReadingColumns);
+                // Keep pages to one full-width column, even on an unfolded or landscape phone.
+                // Readium's columnCount preference only applies at some widths, so override its variables.
+                const singleReadingColumn = document.createElement("style");
+                singleReadingColumn.textContent = "html:root{--RS__colWidth:100vw;--RS__colCount:1;}";
+                document.head.appendChild(singleReadingColumn);
 
                 """
         }
