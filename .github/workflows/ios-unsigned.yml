@@ -91,6 +91,7 @@ jobs:
           set -euo pipefail
           app="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Storyteller.app"
           test -s "$app/main.jsbundle"
+          test -n "$(find "$app" -name dictionary.db -size +10M)"
           lipo -archs "$app/Storyteller" | grep -qw arm64
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")
           bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")

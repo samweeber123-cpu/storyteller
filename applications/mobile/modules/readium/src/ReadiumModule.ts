@@ -83,6 +83,8 @@ declare class ReadiumModule extends NativeModule<ReadiumEvents> {
   setSleepTimer(deadline: number | null): Promise<void>
   getIsPlaying(): Promise<boolean>
   getCurrentClip(): Promise<ReadiumClip | null>
+  /** Shows the system dictionary for a word or phrase. iOS only. */
+  showLookUp(term: string): Promise<void>
 }
 
 // It loads the native module object from the JSI or falls back to

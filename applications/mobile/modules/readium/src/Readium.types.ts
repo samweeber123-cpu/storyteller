@@ -274,6 +274,8 @@ export type EPUBViewProps = {
       | {
           x: number
           y: number
+          /** Height of the selected text. iOS only. */
+          height?: number
           locator: ReadiumLocator
         }
       | { cleared: true }

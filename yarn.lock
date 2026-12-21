@@ -16435,6 +16435,7 @@ __metadata:
     date-fns: "catalog:"
     dequal: "npm:^2.0.3"
     expo: "npm:~58.0.19"
+    expo-asset: "npm:~58.0.18"
     expo-auth-session: "npm:~58.0.14"
     expo-background-task: "npm:~58.0.11"
     expo-build-properties: "npm:~58.0.11"

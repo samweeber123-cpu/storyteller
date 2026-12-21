@@ -13,6 +13,7 @@ import { useColorTheme } from "@/hooks/useColorTheme"
 import { CopyIcon } from "@/icons/CopyIcon"
 import { TrashIcon } from "@/icons/TrashIcon"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
+import { normalizeSelection } from "@/store/dictionary/inflections"
 import {
   useCreateHighlightMutation,
   useDeleteHighlightMutation,
@@ -21,12 +22,14 @@ import {
 } from "@/store/localApi"
 import { type UUID, randomUUID } from "@/uuid"
 
+import { DictionaryCard } from "./DictionaryCard"
 import { HighlightColorPicker } from "./HighlightColorPicker"
 
 type Props = {
   bookUuid: UUID
   x: number
   y: number
+  selectionBottom: number
   locator: ReadiumLocator
   existingHighlight?: UUID | null
   onClose: () => void
@@ -36,6 +39,7 @@ export function SelectionMenu({
   bookUuid,
   x,
   y,
+  selectionBottom,
   locator,
   existingHighlight: highlightUuid,
   onClose,
@@ -57,14 +61,27 @@ export function SelectionMenu({
     Math.min(x - panelWidth / 2, dimensions.width - panelWidth - 16), // Prevent overflow on the right side
   )
 
+  const menuTop = Math.max(y - 40, insets.top)
+  const term = highlightUuid
+    ? null
+    : normalizeSelection(locator.text?.highlight?.toString() ?? "")
+
   return (
     <>
+      {term && (
+        <DictionaryCard
+          term={term}
+          x={x}
+          menuTop={menuTop}
+          selectionBottom={selectionBottom}
+        />
+      )}
       <View
         style={[
           styles.menu,
           {
             backgroundColor: background,
-            top: Math.max(y - 40, insets.top),
+            top: menuTop,
             left: leftOffset,
           },
         ]}

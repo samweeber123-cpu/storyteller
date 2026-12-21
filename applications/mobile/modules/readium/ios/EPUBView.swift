@@ -1153,7 +1153,7 @@ extension EPUBView: EPUBNavigatorDelegate {
     }
 
     func navigator(_ navigator: any SelectableNavigator, shouldShowMenuForSelection selection: Selection) -> Bool {
-        onSelection(["x": selection.frame?.midX as Any, "y": selection.frame?.minY as Any, "locator": selection.locator.json])
+        onSelection(["x": selection.frame?.midX as Any, "y": selection.frame?.minY as Any, "height": selection.frame?.height as Any, "locator": selection.locator.json])
         return false
     }
 

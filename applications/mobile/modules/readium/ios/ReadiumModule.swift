@@ -18,6 +18,14 @@ public class ReadiumModule: Module {
 
         Events("clipChanged", "isPlayingChanged", "positionChanged", "sleepTimerExpired", "trackChanged")
 
+        // Opens the system dictionaries, including any the user has downloaded in Settings
+        AsyncFunction("showLookUp") { (term: String) in
+            guard let viewController = self.appContext?.utilities?.currentViewController() else {
+                return
+            }
+            viewController.present(UIReferenceLibraryViewController(term: term), animated: true)
+        }.runOnQueue(.main)
+
         AsyncFunction("getIsPlaying") {
             return await AudiobookPlayerActor.shared.getIsPlaying()
         }

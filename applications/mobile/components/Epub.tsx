@@ -55,6 +55,8 @@ const forwardNavKeyCodes = [93, 117]
 const backwardNavKeyCodes = [92]
 
 const barRowHeight = 52
+const readerPaddingTop = 24
+const defaultSelectionHeight = 28
 
 function EpubKeepAwake() {
   useKeepAwake()
@@ -119,6 +121,7 @@ export function Epub({ book, format, locator }: Props) {
   const [selection, setSelection] = useState<{
     x: number
     y: number
+    height?: number
     locator: ReadiumLocator
   } | null>(null)
   const [toolbarHeight, setToolbarHeight] = useState(0)
@@ -231,6 +234,11 @@ export function Epub({ book, format, locator }: Props) {
           bookUuid={book.uuid}
           x={selection.x + insets.left}
           y={selection.y + (floatingToolbar ? insets.top : toolbarHeight)}
+          selectionBottom={
+            selection.y +
+            (selection.height ?? defaultSelectionHeight) +
+            (floatingToolbar ? insets.top : toolbarHeight + readerPaddingTop)
+          }
           locator={selection.locator}
           existingHighlight={activeHighlight}
           onClose={() => {
@@ -252,7 +260,7 @@ export function Epub({ book, format, locator }: Props) {
                 paddingTop: insets.top,
               }
             : {
-                paddingTop: 24,
+                paddingTop: readerPaddingTop,
               }),
         }}
       >
