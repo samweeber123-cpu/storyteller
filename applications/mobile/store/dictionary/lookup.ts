@@ -93,3 +93,31 @@ export async function lookUp(
     }),
   }))
 }
+
+const maxParameters = 500
+
+/** Picks out the lowercase words that are ordinary words, not only names. */
+export async function findCommonWords(
+  words: string[],
+  query: DictionaryQuery,
+): Promise<Set<string>> {
+  const found = new Set<string>()
+  const candidates = [
+    ...new Set(words.flatMap((word) => [word, word.replace(/s$/, "")])),
+  ]
+
+  for (let start = 0; start < candidates.length; start += maxParameters) {
+    const chunk = candidates.slice(start, start + maxParameters)
+    const rows = await query<{ word: string }>(
+      `SELECT DISTINCT word FROM entry WHERE lemma = word AND word IN (${chunk.map(() => "?").join(", ")})`,
+      chunk,
+    )
+    for (const { word } of rows) found.add(word)
+  }
+
+  return new Set(
+    words.filter(
+      (word) => found.has(word) || found.has(word.replace(/s$/, "")),
+    ),
+  )
+}

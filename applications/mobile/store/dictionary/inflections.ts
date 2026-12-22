@@ -92,7 +92,11 @@ export function getBaseFormCandidates(word: string): BaseForm[] {
 const wordEnd = /[\p{L}\p{M}\p{N}'\u2019\u00ad]+$/u
 const wordStart = /^[\p{L}\p{M}\p{N}'\u2019\u00ad]+/u
 
-type SelectedText = { before?: string; highlight?: string; after?: string }
+export type SelectedText = {
+  before?: string
+  highlight?: string
+  after?: string
+}
 
 /**
  * Completes words that are only partly selected, such as "languid" when just

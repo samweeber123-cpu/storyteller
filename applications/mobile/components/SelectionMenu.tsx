@@ -74,6 +74,7 @@ export function SelectionMenu({
       {term && (
         <DictionaryCard
           term={term}
+          text={locator.text}
           x={x}
           menuTop={menuTop}
           selectionBottom={selectionBottom}

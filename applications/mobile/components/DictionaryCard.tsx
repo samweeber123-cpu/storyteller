@@ -12,8 +12,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useColorTheme } from "@/hooks/useColorTheme"
 import { logger } from "@/logger"
 import { Storyteller } from "@/modules/readium"
+import { type BookEntry } from "@/store/dictionary/books/lookup"
+import { lookUpBookTermsOffline } from "@/store/dictionary/books/storage"
 import { lookUpOffline } from "@/store/dictionary/database"
-import { type PartOfSpeech } from "@/store/dictionary/inflections"
+import {
+  type PartOfSpeech,
+  type SelectedText,
+} from "@/store/dictionary/inflections"
 import { type DictionaryEntry } from "@/store/dictionary/lookup"
 
 import { getDictionaryCardLayout } from "./dictionaryCardLayout"
@@ -21,6 +26,8 @@ import { Text } from "./ui/text"
 
 type Props = {
   term: string
+  /** The selected text and what surrounds it */
+  text: SelectedText | undefined
   /** Horizontal center of the selected text */
   x: number
   /** Top of the selection menu, which sits above the selected text */
@@ -34,6 +41,7 @@ const settleDelay = 150
 
 type Result = {
   term: string
+  bookEntries: BookEntry[]
   entries: DictionaryEntry[]
   /** Why the lookup failed, if it did */
   failure: string | null
@@ -46,7 +54,69 @@ const partOfSpeechNames: Record<PartOfSpeech, string> = {
   r: "adverb",
 }
 
-export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
+async function lookUpEverywhere(
+  term: string,
+  text: SelectedText,
+): Promise<Result> {
+  const [bookEntries, entries] = await Promise.allSettled([
+    lookUpBookTermsOffline(text),
+    lookUpOffline(term),
+  ])
+
+  const failures = [bookEntries, entries].flatMap((result) =>
+    result.status === "rejected" ? [result.reason as unknown] : [],
+  )
+  for (const failure of failures) logger.error(failure)
+  const [failure] = failures
+
+  return {
+    term,
+    bookEntries: bookEntries.status === "fulfilled" ? bookEntries.value : [],
+    entries: entries.status === "fulfilled" ? entries.value : [],
+    failure:
+      failure === undefined
+        ? null
+        : failure instanceof Error
+          ? failure.message
+          : String(failure),
+  }
+}
+
+function BookDefinition({ entry }: { entry: BookEntry }) {
+  const [isRevealed, setIsRevealed] = useState(false)
+  const definition =
+    entry.definition ?? (isRevealed ? entry.hiddenDefinition : null)
+
+  return (
+    <View>
+      <Text className="text-lg font-semibold">{entry.term}</Text>
+      {definition ? (
+        <Text className="mt-1 text-sm">{definition}</Text>
+      ) : (
+        <Pressable
+          accessibilityLabel={`Show the definition of ${entry.term}, which might be a spoiler`}
+          accessibilityRole="button"
+          onPress={() => {
+            setIsRevealed(true)
+          }}
+        >
+          <Text className="mt-1 text-sm italic opacity-70">
+            Hidden because it might be a spoiler. Tap to show.
+          </Text>
+        </Pressable>
+      )}
+      <Text className="mt-1 text-xs opacity-50">{entry.credit}</Text>
+    </View>
+  )
+}
+
+export function DictionaryCard({
+  term,
+  text,
+  x,
+  menuTop,
+  selectionBottom,
+}: Props) {
   const dimensions = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const { foreground, background } = useColorTheme()
@@ -56,31 +126,26 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
     let isCurrent = true
 
     const timeout = setTimeout(() => {
-      lookUpOffline(term)
-        .then((entries) => {
-          if (isCurrent) setResult({ term, entries, failure: null })
-        })
-        .catch((error: unknown) => {
-          logger.error(error)
-          const failure = error instanceof Error ? error.message : String(error)
-          if (isCurrent) setResult({ term, entries: [], failure })
-        })
+      void lookUpEverywhere(term, text ?? { highlight: term }).then((found) => {
+        if (isCurrent) setResult(found)
+      })
     }, settleDelay)
 
     return () => {
       isCurrent = false
       clearTimeout(timeout)
     }
-  }, [term])
+  }, [term, text])
 
   // Keep showing the previous word until the next one is ready, so the card
   // doesn't flash while a selection is being adjusted
   if (!result) return null
 
-  const { entries, failure } = result
+  const { bookEntries, entries, failure } = result
+  const isEmpty = !bookEntries.length && !entries.length
 
   // Most multi-word selections are for highlighting, not looking up
-  if (!entries.length && !failure && result.term.includes(" ")) return null
+  if (isEmpty && !failure && result.term.includes(" ")) return null
 
   return (
     <View
@@ -97,7 +162,10 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
       ]}
     >
       <ScrollView contentContainerStyle={styles.content}>
-        {entries.length === 0 && (
+        {bookEntries.map((entry) => (
+          <BookDefinition key={`${result.term}/${entry.id}`} entry={entry} />
+        ))}
+        {isEmpty && (
           <>
             <Text className="text-lg font-semibold">{result.term}</Text>
             <Text className="text-sm">

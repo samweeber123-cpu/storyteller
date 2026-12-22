@@ -188,6 +188,22 @@ export default function Settings() {
           </View>
         </View>
         <ReadingSettings />
+        <View className="mt-8 gap-4">
+          <Text variant="h2">Dictionary</Text>
+          <Text variant="p" className="text-sm">
+            Hold a word while reading to see its meaning. Book dictionaries add
+            the words an author made up.
+          </Text>
+          <Link href="/book-dictionaries" asChild>
+            <Button
+              accessibilityLabel="Book dictionaries"
+              variant="secondary"
+              size="flex"
+            >
+              <Text>Book dictionaries</Text>
+            </Button>
+          </Link>
+        </View>
         {Platform.OS === "android" && (
           <View className="mt-8">
             <Text variant="h2">Downloads</Text>

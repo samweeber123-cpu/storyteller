@@ -96,6 +96,15 @@ export default function ModalLayout() {
         }}
       />
       <Stack.Screen
+        name="book-dictionaries"
+        options={{
+          headerShown: true,
+          headerShadowVisible: false,
+          title: "Book dictionaries",
+          ...javaScriptBackButton("/settings"),
+        }}
+      />
+      <Stack.Screen
         name="listen/[uuid]"
         options={{
           presentation: modalPresentation,
