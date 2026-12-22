@@ -1,0 +1,94 @@
+# Builds the same unsigned IPA as .github/workflows/ios-unsigned.yml, for when
+# GitHub has no Mac runners available. Keep the two in step.
+# There is no "triggering" section, so builds only start by hand and don't use
+# up the free minutes.
+workflows:
+  ios-unsigned:
+    name: Unsigned iOS IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    working_directory: applications/mobile
+    environment:
+      # iPhone Duo support is only compiled in with the iOS 27.1 SDK or later
+      xcode: 27.1
+      cocoapods: default
+      node: 24
+      vars:
+        APP_VARIANT: production
+        EXPO_IMAGE_UTILS_NO_SHARP: "1"
+        EXPO_NO_TELEMETRY: "1"
+        HUSKY: "0"
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        # pre-install.mjs edits package.json, so the lockfile has to be able to change
+        YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+    scripts:
+      - name: Install JavaScript dependencies
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          node ./scripts/pre-install.mjs
+          npm i -g corepack --force
+          corepack enable
+          yarn workspaces focus @storyteller/mobile
+      - name: Generate the Xcode project
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          yarn expo prebuild --no-install -p ios
+      - name: Install pods
+        working_directory: applications/mobile/ios
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pod install
+      - name: Build without signing
+        script: |
+          #!/usr/bin/env bash
+          set -uo pipefail
+          log=/tmp/xcodebuild_logs/xcodebuild.log
+          mkdir -p "$(dirname "$log")"
+          xcodebuild -version
+          xcodebuild \
+            -workspace ios/Storyteller.xcworkspace \
+            -scheme Storyteller \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath /tmp/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build > "$log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            tail -150 "$log"
+            echo "=== Errors ==="
+            grep -E '(error:|PhaseScriptExecution .*failed|Undefined symbol)' "$log" | sort -u | head -20
+          fi
+          exit "$status"
+      - name: Package and check the IPA
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          app=/tmp/dd/Build/Products/Release-iphoneos/Storyteller.app
+          test -s "$app/main.jsbundle"
+          test -n "$(find "$app" -name dictionary.db -size +10M)"
+          lipo -archs "$app/Storyteller" | grep -qw arm64
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")
+          sdk=$(/usr/libexec/PlistBuddy -c 'Print DTSDKName' "$app/Info.plist")
+          hinge=$(nm -u "$app/Storyteller" | grep -c UIHingeInteraction || true)
+          if [ "$hinge" -eq 0 ]; then
+            echo "WARNING: iPhone Duo hinge support was not found in the app"
+          fi
+          mkdir -p /tmp/ipa/Payload
+          ditto "$app" /tmp/ipa/Payload/Storyteller.app
+          ipa="/tmp/ipa/Storyteller-$version-unsigned.ipa"
+          (cd /tmp/ipa && zip -qry "$ipa" Payload)
+          unzip -tq "$ipa"
+          echo "Built with $sdk, hinge symbols: $hinge"
+          ls -lh "$ipa"
+          shasum -a 256 "$ipa"
+    artifacts:
+      - /tmp/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
