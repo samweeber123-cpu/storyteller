@@ -32,7 +32,12 @@ type Props = {
 /** Long enough for a selection to stop changing while it's being adjusted */
 const settleDelay = 150
 
-type Result = { term: string; entries: DictionaryEntry[]; failed: boolean }
+type Result = {
+  term: string
+  entries: DictionaryEntry[]
+  /** Why the lookup failed, if it did */
+  failure: string | null
+}
 
 const partOfSpeechNames: Record<PartOfSpeech, string> = {
   n: "noun",
@@ -53,11 +58,12 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
     const timeout = setTimeout(() => {
       lookUpOffline(term)
         .then((entries) => {
-          if (isCurrent) setResult({ term, entries, failed: false })
+          if (isCurrent) setResult({ term, entries, failure: null })
         })
         .catch((error: unknown) => {
           logger.error(error)
-          if (isCurrent) setResult({ term, entries: [], failed: true })
+          const failure = error instanceof Error ? error.message : String(error)
+          if (isCurrent) setResult({ term, entries: [], failure })
         })
     }, settleDelay)
 
@@ -71,10 +77,10 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
   // doesn't flash while a selection is being adjusted
   if (!result) return null
 
-  const { entries, failed } = result
+  const { entries, failure } = result
 
   // Most multi-word selections are for highlighting, not looking up
-  if (!entries.length && !failed && result.term.includes(" ")) return null
+  if (!entries.length && !failure && result.term.includes(" ")) return null
 
   return (
     <View
@@ -95,8 +101,8 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
           <>
             <Text className="text-lg font-semibold">{result.term}</Text>
             <Text className="text-sm">
-              {failed
-                ? "The dictionary couldn’t be opened."
+              {failure
+                ? `The dictionary couldn’t be opened: ${failure}`
                 : "No definition found."}
             </Text>
           </>
