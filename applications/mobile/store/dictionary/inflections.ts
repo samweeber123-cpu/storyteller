@@ -89,6 +89,26 @@ export function getBaseFormCandidates(word: string): BaseForm[] {
   return [...candidates.values()]
 }
 
+const wordEnd = /[\p{L}\p{M}\p{N}'\u2019\u00ad]+$/u
+const wordStart = /^[\p{L}\p{M}\p{N}'\u2019\u00ad]+/u
+
+type SelectedText = { before?: string; highlight?: string; after?: string }
+
+/**
+ * Completes words that are only partly selected, such as "languid" when just
+ * "anguid" is. It's easy to miss a letter when selecting with a finger.
+ */
+export function expandToWholeWords({
+  before = "",
+  highlight = "",
+  after = "",
+}: SelectedText): string {
+  const missingStart = wordStart.test(highlight) ? wordEnd.exec(before) : null
+  const missingEnd = wordEnd.test(highlight) ? wordStart.exec(after) : null
+
+  return `${missingStart?.[0] ?? ""}${highlight}${missingEnd?.[0] ?? ""}`
+}
+
 const maxPhraseWords = 4
 
 /**

@@ -13,7 +13,10 @@ import { useColorTheme } from "@/hooks/useColorTheme"
 import { CopyIcon } from "@/icons/CopyIcon"
 import { TrashIcon } from "@/icons/TrashIcon"
 import { type ReadiumLocator } from "@/modules/readium/src/Readium.types"
-import { normalizeSelection } from "@/store/dictionary/inflections"
+import {
+  expandToWholeWords,
+  normalizeSelection,
+} from "@/store/dictionary/inflections"
 import {
   useCreateHighlightMutation,
   useDeleteHighlightMutation,
@@ -64,7 +67,7 @@ export function SelectionMenu({
   const menuTop = Math.max(y - 40, insets.top)
   const term = highlightUuid
     ? null
-    : normalizeSelection(locator.text?.highlight?.toString() ?? "")
+    : normalizeSelection(expandToWholeWords(locator.text ?? {}))
 
   return (
     <>

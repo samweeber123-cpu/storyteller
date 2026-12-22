@@ -1233,6 +1233,116 @@ extension EPUBView: EPUBNavigatorDelegate {
                 }
             })
 
+            // Holding a word selects exactly that word. iOS's own choice is often a
+            // letter short, or grows with the slightest movement of the finger.
+            storyteller.hold = null;
+            storyteller.holdTimeout = null;
+
+            storyteller.isWordCharacter = (character) => /[\\p{L}\\p{M}\\p{N}'\\u2019\\u00ad]/u.test(character ?? '');
+
+            storyteller.getWordRangeAt = (x, y) => {
+                const caret = document.caretRangeFromPoint(x, y);
+                if (caret?.startContainer.nodeType !== Node.TEXT_NODE) return null;
+
+                // A word can be split between elements, such as a drop cap and the rest
+                let block = caret.startContainer.parentElement;
+                while (block.parentElement && /^(inline|contents)/.test(getComputedStyle(block).display)) {
+                    block = block.parentElement;
+                }
+
+                const nodes = [];
+                let text = '';
+                let position = 0;
+                const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    if (node.nodeType !== Node.TEXT_NODE) {
+                        if (!/^(inline|contents)/.test(getComputedStyle(node).display) || node.tagName.toLowerCase() === 'br') text += ' ';
+                        continue;
+                    }
+                    if (node === caret.startContainer) position = text.length + caret.startOffset;
+                    nodes.push({ node, start: text.length, end: text.length + node.data.length });
+                    text += node.data;
+                }
+
+                let start = position;
+                let end = position;
+                while (start > 0 && storyteller.isWordCharacter(text[start - 1])) start--;
+                while (end < text.length && storyteller.isWordCharacter(text[end])) end++;
+                while (start < end && /['\\u2019]/.test(text[start])) start++;
+                while (end > start && /['\\u2019]/.test(text[end - 1])) end--;
+                if (start === end) return null;
+
+                const first = nodes.find((entry) => start >= entry.start && start < entry.end);
+                const last = nodes.find((entry) => end > entry.start && end <= entry.end);
+                if (!first || !last) return null;
+
+                const range = document.createRange();
+                range.setStart(first.node, start - first.start);
+                range.setEnd(last.node, end - last.start);
+
+                // The nearest text can be far away when an empty area is held
+                const isNear = Array.from(range.getClientRects()).some((rect) =>
+                    x >= rect.left - 24 && x <= rect.right + 24 && y >= rect.top - 24 && y <= rect.bottom + 24
+                );
+                return isNear ? range : null;
+            }
+
+            storyteller.isNearSelectionHandle = (x, y) => {
+                const selection = document.getSelection();
+                if (selection.isCollapsed) return false;
+                const rects = selection.getRangeAt(0).getClientRects();
+                if (!rects.length) return false;
+                const first = rects[0];
+                const last = rects[rects.length - 1];
+                return [[first.left, first], [last.right, last]].some(([edge, rect]) =>
+                    Math.abs(x - edge) <= 30 && y >= rect.top - 30 && y <= rect.bottom + 30
+                );
+            }
+
+            storyteller.selectHeldWord = () => {
+                const hold = storyteller.hold;
+                const selection = document.getSelection();
+                if (!hold || selection.isCollapsed) return;
+
+                if (hold.word === undefined) hold.word = storyteller.getWordRangeAt(hold.x, hold.y);
+                // The limit keeps this from fighting with iOS forever
+                if (!hold.word || hold.corrections >= 30) return;
+                if (selection.getRangeAt(0).toString() === hold.word.toString()) return;
+
+                hold.corrections++;
+                const { startContainer, startOffset, endContainer, endOffset } = hold.word;
+                selection.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
+            }
+
+            storyteller.endHold = () => {
+                storyteller.selectHeldWord();
+                // iOS can cancel the touch just before it selects something
+                clearTimeout(storyteller.holdTimeout);
+                storyteller.holdTimeout = setTimeout(() => { storyteller.hold = null; }, 400);
+            }
+
+            document.addEventListener('touchstart', (event) => {
+                clearTimeout(storyteller.holdTimeout);
+                storyteller.hold = null;
+                if (event.touches.length !== 1) return;
+                const { clientX: x, clientY: y } = event.touches[0];
+                if (storyteller.isNearSelectionHandle(x, y)) return;
+                storyteller.hold = { x, y, word: undefined, corrections: 0 };
+            }, { capture: true, passive: true });
+
+            document.addEventListener('touchmove', (event) => {
+                const hold = storyteller.hold;
+                if (!hold) return;
+                // Dragging further than this is meant to select more words
+                const { clientX, clientY } = event.touches[0];
+                if (Math.hypot(clientX - hold.x, clientY - hold.y) > 24) storyteller.hold = null;
+            }, { capture: true, passive: true });
+
+            document.addEventListener('touchend', storyteller.endHold, { capture: true, passive: true });
+            document.addEventListener('touchcancel', storyteller.endHold, { capture: true, passive: true });
+            document.addEventListener('selectionchange', storyteller.selectHeldWord);
+
             document.addEventListener('selectionchange', () => {
                 if (document.getSelection().isCollapsed) {
                     window.webkit.messageHandlers.storytellerSelectionCleared.postMessage(null);

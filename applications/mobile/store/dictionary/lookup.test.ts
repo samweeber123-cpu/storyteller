@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 
 import { test } from "vitest"
 
-import { normalizeSelection } from "./inflections"
+import { expandToWholeWords, normalizeSelection } from "./inflections"
 import { type DictionaryQuery, lookUp } from "./lookup"
 
 const database = new DatabaseSync(
@@ -84,4 +84,19 @@ test("cleans up selected text", () => {
   )
   assert.equal(normalizeSelection("—"), null)
   assert.equal(normalizeSelection("a sentence that is too long"), null)
+})
+
+test.each([
+  [{ before: "a l", highlight: "anguid", after: " pool" }, "languid"],
+  [{ before: "a ", highlight: "langui", after: "d pool" }, "languid"],
+  [{ before: "a l", highlight: "angui", after: "d, pool" }, "languid"],
+  [{ before: "a ", highlight: "languid", after: " pool" }, "languid"],
+  [{ before: "a", highlight: " languid ", after: "pool" }, "languid"],
+  [{ before: "“", highlight: "languid", after: "”" }, "languid"],
+  [{ before: "the ", highlight: "Duke", after: "’s men" }, "Duke"],
+  [{ before: "I do", highlight: "n", after: "’t know" }, "don't"],
+  [{ highlight: "languid" }, "languid"],
+  [{ before: "a l", highlight: "anguid po", after: "ol" }, "languid pool"],
+])("completes the partly selected words in %o", (text, expected) => {
+  assert.equal(normalizeSelection(expandToWholeWords(text)), expected)
 })

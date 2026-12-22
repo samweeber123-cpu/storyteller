@@ -29,6 +29,9 @@ type Props = {
   selectionBottom: number
 }
 
+/** Long enough for a selection to stop changing while it's being adjusted */
+const settleDelay = 150
+
 type Result = { term: string; entries: DictionaryEntry[]; failed: boolean }
 
 const partOfSpeechNames: Record<PartOfSpeech, string> = {
@@ -47,27 +50,31 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
   useEffect(() => {
     let isCurrent = true
 
-    lookUpOffline(term)
-      .then((entries) => {
-        if (isCurrent) setResult({ term, entries, failed: false })
-      })
-      .catch((error: unknown) => {
-        logger.error(error)
-        if (isCurrent) setResult({ term, entries: [], failed: true })
-      })
+    const timeout = setTimeout(() => {
+      lookUpOffline(term)
+        .then((entries) => {
+          if (isCurrent) setResult({ term, entries, failed: false })
+        })
+        .catch((error: unknown) => {
+          logger.error(error)
+          if (isCurrent) setResult({ term, entries: [], failed: true })
+        })
+    }, settleDelay)
 
     return () => {
       isCurrent = false
+      clearTimeout(timeout)
     }
   }, [term])
 
-  // Wait for the lookup so the card doesn't flash while a selection changes
-  if (result?.term !== term) return null
+  // Keep showing the previous word until the next one is ready, so the card
+  // doesn't flash while a selection is being adjusted
+  if (!result) return null
 
   const { entries, failed } = result
 
   // Most multi-word selections are for highlighting, not looking up
-  if (!entries.length && !failed && term.includes(" ")) return null
+  if (!entries.length && !failed && result.term.includes(" ")) return null
 
   return (
     <View
@@ -86,7 +93,7 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
       <ScrollView contentContainerStyle={styles.content}>
         {entries.length === 0 && (
           <>
-            <Text className="text-lg font-semibold">{term}</Text>
+            <Text className="text-lg font-semibold">{result.term}</Text>
             <Text className="text-sm">
               {failed
                 ? "The dictionary couldn’t be opened."
@@ -134,11 +141,11 @@ export function DictionaryCard({ term, x, menuTop, selectionBottom }: Props) {
       </ScrollView>
       {Platform.OS === "ios" && (
         <Pressable
-          accessibilityLabel={`Look up ${term} in Apple’s dictionaries`}
+          accessibilityLabel={`Look up ${result.term} in Apple’s dictionaries`}
           accessibilityRole="button"
           style={[styles.lookUpButton, { borderColor: `${foreground}33` }]}
           onPress={() => {
-            Storyteller.showLookUp(term).catch((error: unknown) => {
+            Storyteller.showLookUp(result.term).catch((error: unknown) => {
               logger.error(error)
             })
           }}
